@@ -29,6 +29,8 @@ const scrubber = document.querySelector("#scrubber");
 const scrubberPosition = document.querySelector("#scrubber-position");
 const picker = document.querySelector("#run-picker");
 const pickerLabel = document.querySelector("#run-picker-label");
+const trialPicker = document.querySelector("#trial-picker");
+const trialPickerLabel = document.querySelector("#trial-picker-label");
 const experimentNote = document.querySelector("#experiment-note");
 const summary = document.querySelector("#summary");
 const summaryFacts = document.querySelector("#summary-facts");
@@ -38,6 +40,7 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let rows = [];
 let latestRequest = 0;
 let isTechnicalOpen = false;
+let scenarios = [];
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -756,7 +759,8 @@ function showSummary(run, attempts, groups, cost) {
 
 function showRunFile(file) {
   const { run, attempts } = file;
-  const experimentLine = labels.experimentLine(labels.experimentFacts(file));
+  const experimentLine =
+    story.experimentSentence(run, attempts) ?? labels.experimentLine(labels.experimentFacts(file));
   const groups = leaseGroups(attempts);
   const cost = runCost(attempts);
   const previousRows = rows;
@@ -847,32 +851,46 @@ async function fetchedText(url, subject) {
   return text;
 }
 
-function fillPicker(choices) {
+function optionNode(value, label) {
+  const option = element("option", "", label);
+  option.value = value;
+  return option;
+}
+
+function fillPicker() {
   const groups = new Map();
-  for (const { file, group, label } of choices) {
-    const option = element("option", "", label);
-    option.value = file;
+  scenarios.forEach(({ group, label }, position) => {
     if (!groups.has(group)) {
       const optgroup = element("optgroup");
       optgroup.label = group;
       groups.set(group, optgroup);
     }
-    groups.get(group).append(option);
-  }
+    groups.get(group).append(optionNode(String(position), label));
+  });
   picker.replaceChildren(...groups.values());
   pickerLabel.hidden = false;
 }
 
+function fillTrialPicker({ trials }) {
+  trialPicker.replaceChildren(...trials.map(({ file, label }) => optionNode(file, label)));
+  trialPickerLabel.hidden = trials.length === 1;
+}
+
+function showPickedTrial() {
+  showLatest(() => fetchedText(trialPicker.value, PICKED_RUN));
+}
+
 async function loadIndex() {
   try {
-    const choices = labels.pickerChoices(
-      labels.parseRunIndex(await fetchedText(INDEX_URL, "The run index")),
-    );
-    if (choices.length > 1) {
-      fillPicker(choices);
+    const entries = labels.parseRunIndex(await fetchedText(INDEX_URL, "The run index"));
+    scenarios = labels.pickerScenarios(entries, story.FAULT_TITLES);
+    if (entries.length > 1) {
+      fillPicker();
+      fillTrialPicker(scenarios[0]);
     }
   } catch {
     pickerLabel.hidden = true;
+    trialPickerLabel.hidden = true;
   }
 }
 
@@ -923,9 +941,11 @@ document.addEventListener("drop", (event) => {
   event.preventDefault();
   openFile(event.dataTransfer.files[0]);
 });
-picker.addEventListener("change", () =>
-  showLatest(() => fetchedText(picker.value, PICKED_RUN)),
-);
+picker.addEventListener("change", () => {
+  fillTrialPicker(scenarios[Number(picker.value)]);
+  showPickedTrial();
+});
+trialPicker.addEventListener("change", showPickedTrial);
 scrubber.addEventListener("input", () => {
   const position = Number(scrubber.value);
   selectRow(position);

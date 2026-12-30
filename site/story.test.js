@@ -71,6 +71,26 @@ test("the ending says fixed only when the run says so", () => {
   }
 });
 
+test("an experiment names its fault in plain words only when a step carries it", () => {
+  const experiment = { fault_id: "model-down" };
+  const carrier = attemptOf("ask_model", { annotations: { "cuaderna.fault": experiment } });
+  const sentenceOf = (fields, attempts) => story.experimentSentence({ ...run, ...fields }, attempts);
+  assert.match(sentenceOf({ experiment }, [carrier]), /changed on purpose\. The model is down\./);
+  assert.match(sentenceOf({ experiment: { fault_id: null } }, []), /nothing changed/);
+  assert.equal(sentenceOf({ experiment }, [testsFail]), null);
+  assert.equal(sentenceOf({ experiment, name: "mine" }, [carrier]), null);
+  for (const hostile of [undefined, null, "x", {}, { fault_id: 5 }, { fault_id: "__proto__" }]) {
+    assert.equal(sentenceOf({ experiment: hostile }, [carrier]), null);
+  }
+});
+
+test("every published fault has a title in plain words", () => {
+  const index = JSON.parse(readFileSync(join(__dirname, "runs.json"), "utf8"));
+  for (const { fault } of index.filter((entry) => entry.fault !== null)) {
+    assert.ok(Object.hasOwn(story.FAULT_TITLES, fault), fault);
+  }
+});
+
 test("every published run gets a story that agrees with the index", () => {
   const read = (path) => JSON.parse(readFileSync(join(__dirname, path), "utf8"));
   for (const entry of read("runs.json")) {
