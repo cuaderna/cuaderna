@@ -366,6 +366,23 @@ dd {
   }
 }
 
+.outcome {
+  margin: 0.25rem 0 0;
+}
+
+details {
+  margin-block-start: 1.25rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--line);
+}
+
+summary {
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 dd > dl {
   margin: 0;
   padding-inline-start: 0.75rem;

@@ -37,6 +37,7 @@ const stackedLayout = window.matchMedia("(max-width: 60rem)");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let rows = [];
 let latestRequest = 0;
+let isTechnicalOpen = false;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -380,13 +381,26 @@ function sectionNodes(title, value) {
 }
 
 function outcomeNodes(succeeded, failed, result, error) {
+  if (succeeded && result === null) {
+    return [element("h3", "", "What it returned"), element("p", "", "Nothing.")];
+  }
   if (succeeded) {
-    return sectionNodes("Result", result);
+    return sectionNodes("What it returned", result);
   }
   if (failed) {
-    return sectionNodes("Error", error);
+    return sectionNodes("How it failed", error);
   }
   return [];
+}
+
+function technicalDetails(nodes) {
+  const details = element("details");
+  details.open = isTechnicalOpen;
+  details.addEventListener("toggle", () => {
+    isTechnicalOpen = details.open;
+  });
+  details.append(element("summary", "", "Technical details"), ...nodes);
+  return details;
 }
 
 function detailTitle(...parts) {
@@ -405,6 +419,7 @@ function runFinishedFact(run) {
 
 function showRunDetail(run, attemptCount, cost) {
   const facts = [
+    ["run id", run.run_id],
     ["function", run.name],
     ["status", run.status],
     ["code version", run.code_version ?? "not recorded"],
@@ -422,10 +437,10 @@ function showRunDetail(run, attemptCount, cost) {
     }
   }
   detail.replaceChildren(
-    detailTitle("Whole run ", isolated(run.run_id)),
-    readableFacts(facts),
-    ...sectionNodes("Input", run.input),
+    detailTitle("The whole run"),
+    ...sectionNodes("What it received", run.input),
     ...outcomeNodes(run.status === "completed", run.status === "failed", run.output, run.error),
+    technicalDetails([readableFacts(facts)]),
   );
 }
 
@@ -436,13 +451,56 @@ function processText(process) {
   return `process ${process.number}, lease token ${process.leaseToken}`;
 }
 
-function showAttemptDetail(attempt, process) {
+function attemptTitleNodes(run, attempt) {
+  const title = story.stepTitle(run, attempt);
+  if (title === null) {
+    return [detailTitle(isolated(attempt.step_key))];
+  }
+  const nodes = [detailTitle(title)];
+  const outcome = story.stepOutcome(run, attempt);
+  if (outcome !== null) {
+    const line = element("p", "outcome");
+    line.append(isolated(`${capitalized(outcome.text)}.`));
+    nodes.push(line);
+  }
+  return nodes;
+}
+
+function permissionNodes(attempt) {
+  return [
+    element("h3", "", "Permission"),
+    readableFacts(authorizationFacts(labels.recordedAuthorization(attempt))),
+  ];
+}
+
+function wasSimplyAllowed(attempt) {
+  return labels.authorizationLabel(labels.recordedAuthorization(attempt)) === "allowed";
+}
+
+function attemptNoticeNodes(attempt) {
+  const nodes = [];
+  const fault = labels.recordedFault(attempt);
+  if (fault !== null) {
+    nodes.push(element("h3", "", "Injected fault"), readableFacts(faultFacts(fault)));
+  }
+  const reuse = labels.recordedReuse(attempt);
+  if (reuse !== null) {
+    nodes.push(element("h3", "", "From the recording"), readableFacts(reuseFacts(reuse)));
+  }
+  if (!wasSimplyAllowed(attempt)) {
+    nodes.push(...permissionNodes(attempt));
+  }
+  return nodes;
+}
+
+function attemptTechnicalNodes(attempt, process) {
   const annotations = attempt.annotations ?? {};
   const modelFacts = MODEL_FACTS.filter(([, key]) => key in annotations).map(([label, key]) => [
     label,
     String(annotations[key]),
   ]);
   const facts = [
+    ["step", attempt.step_key],
     ["function", attempt.name],
     ["status", attempt.status],
     ["retry", labels.retryText(attempt.attempt)],
@@ -452,7 +510,7 @@ function showAttemptDetail(attempt, process) {
     ["written by", processText(process)],
     ["chain hash", labels.chainText(attempt.chain_hash)],
   ].filter(([, value]) => value !== null);
-  const nodes = [detailTitle(isolated(attempt.step_key)), readableFacts(facts)];
+  const nodes = [readableFacts(facts)];
   if (modelFacts.length > 0) {
     nodes.push(element("h3", "", "Model call"), readableFacts(modelFacts));
   }
@@ -460,31 +518,28 @@ function showAttemptDetail(attempt, process) {
   if (cost !== null) {
     nodes.push(element("h3", "", "Cost"), readableFacts(costFacts(cost)));
   }
-  nodes.push(
-    element("h3", "", "Permission"),
-    readableFacts(authorizationFacts(labels.recordedAuthorization(attempt))),
-  );
-  const fault = labels.recordedFault(attempt);
-  if (fault !== null) {
-    nodes.push(element("h3", "", "Injected fault"), readableFacts(faultFacts(fault)));
+  if (wasSimplyAllowed(attempt)) {
+    nodes.push(...permissionNodes(attempt));
   }
-  const reuse = labels.recordedReuse(attempt);
-  if (reuse !== null) {
-    nodes.push(element("h3", "", "From the recording"), readableFacts(reuseFacts(reuse)));
+  if (attempt.annotations) {
+    nodes.push(...sectionNodes("Everything else recorded", attempt.annotations));
   }
-  nodes.push(
-    ...sectionNodes("Arguments", attempt.args),
+  return nodes;
+}
+
+function showAttemptDetail(run, attempt, process) {
+  detail.replaceChildren(
+    ...attemptTitleNodes(run, attempt),
+    ...attemptNoticeNodes(attempt),
+    ...sectionNodes("What it received", attempt.args),
     ...outcomeNodes(
       attempt.status === "ok",
       attempt.status === "error",
       attempt.result,
       attempt.error,
     ),
+    technicalDetails(attemptTechnicalNodes(attempt, process)),
   );
-  if (attempt.annotations) {
-    nodes.push(...sectionNodes("Everything else recorded", attempt.annotations));
-  }
-  detail.replaceChildren(...nodes);
 }
 
 function scrollBehavior() {
@@ -604,7 +659,7 @@ function attemptRow(run, attempt, longestSeconds, process) {
       bar,
     ],
     attempt.status,
-    () => showAttemptDetail(attempt, process),
+    () => showAttemptDetail(run, attempt, process),
   );
   const item = element("li");
   item.append(button);
