@@ -28,6 +28,8 @@ The page carries a Content-Security-Policy and a no-referrer policy in meta tags
 
 The page shows what the file says and nothing more. A status it does not know is shown as an unknown status, a cost that is missing or cannot be read as "unknown", a time that is negative or out of range as "invalid time", and an authorization that is missing or unreadable as "not recorded" or "unreadable", never as "ok". Times are shown in UTC, with the exact recorded value in the tooltip. On a narrow screen, picking a row scrolls to its details and a "Back to the steps" button returns to the row. The details of an attempt, opened by clicking its row or stepping to it with "Replay step by step", say whether it carries a chain hash, but the page does not check the chain: use `verify` for that. The labels are plain functions in [site/labels.js](../site/labels.js), tested with `node --test site/labels.test.js`.
 
+Runs of the sample agent are told in plain words: a short story of the run, a title for each step and what came out of it, so a test step says "the tests fail" and not "ok", which only means that the step ran. The words come from [site/story.js](../site/story.js) and are chosen from what the file records. A run of any other agent keeps its step keys and statuses, because the page cannot know what they mean.
+
 Two numbers from that run:
 
 - Its five attempts, with source code and pytest output among their arguments and results, make a file of 9,337 bytes, about 1.9 kB per attempt.

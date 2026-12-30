@@ -110,11 +110,23 @@ header .source {
   color: var(--quiet);
 }
 
-#handovers {
-  margin-block-start: 0.75rem;
+#story {
+  max-inline-size: 75ch;
+  margin-block: 0.5rem 0;
+  padding-inline-start: 1.5rem;
+  list-style: decimal;
 }
 
-#handovers li,
+#story li {
+  margin-block-start: 0.375rem;
+  padding-inline-start: 0.25rem;
+}
+
+#story li::marker {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
 .handover {
   margin-block: 0.5rem 0;
   padding: 0.5rem 0.75rem;
@@ -220,6 +232,11 @@ h3 small {
   overflow-wrap: anywhere;
 }
 
+.row .title {
+  min-inline-size: 0;
+  font-weight: 600;
+}
+
 .row .status {
   color: var(--quiet);
   text-align: end;
@@ -240,6 +257,7 @@ h3 small {
   font-weight: 600;
 }
 
+.row .status.bad,
 .row.error .status,
 .row.failed .status {
   color: var(--failed);
@@ -334,6 +352,17 @@ dd {
 
   dd {
     margin-block-end: 0.5rem;
+  }
+}
+
+@media (min-width: 60.01rem) {
+  #summary-facts {
+    grid-template: auto auto / none;
+    grid-auto-flow: column;
+    grid-auto-columns: auto;
+    justify-content: start;
+    gap: 0 2.5rem;
+    margin-block-start: 1rem;
   }
 }
 
