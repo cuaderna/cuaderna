@@ -20,6 +20,7 @@ const SAMPLE_RUN = "The sample run";
 const PICKED_RUN = "That run";
 
 const labels = globalThis.cuadernaLabels;
+const story = globalThis.cuadernaStory;
 const statusLine = document.querySelector("#status");
 const timeline = document.querySelector("#timeline");
 const detail = document.querySelector("#detail");
@@ -31,7 +32,7 @@ const pickerLabel = document.querySelector("#run-picker-label");
 const experimentNote = document.querySelector("#experiment-note");
 const summary = document.querySelector("#summary");
 const summaryFacts = document.querySelector("#summary-facts");
-const handovers = document.querySelector("#handovers");
+const storyList = document.querySelector("#story");
 const stackedLayout = window.matchMedia("(max-width: 60rem)");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let rows = [];
@@ -567,17 +568,33 @@ function metaNode(parts, marks) {
   return meta;
 }
 
-function attemptRow(attempt, longestSeconds, process) {
+function attemptRowCells(run, attempt) {
+  const title = story.stepTitle(run, attempt);
+  const statusText = rowStatusText(attempt);
+  if (title === null) {
+    return { titleCells: [cell("key", attempt.step_key), cell("status", statusText)], keyText: "" };
+  }
+  const outcome = story.stepOutcome(run, attempt);
+  let statusCell = cell("status", statusText);
+  if (outcome !== null && statusText === "ok") {
+    statusCell = cell("status", outcome.text);
+    statusCell.classList.toggle("bad", outcome.isBad);
+  }
+  return { titleCells: [cell("title", title), statusCell], keyText: attempt.step_key };
+}
+
+function attemptRow(run, attempt, longestSeconds, process) {
   const seconds = labels.validSeconds(attempt.started_at, attempt.finished_at) ?? 0;
   const bar = element("span", "bar");
   bar.setAttribute("aria-hidden", "true");
   bar.style.setProperty("--share", String(seconds / longestSeconds));
+  const { titleCells, keyText } = attemptRowCells(run, attempt);
   const button = rowButton(
     [
-      cell("key", attempt.step_key),
-      cell("status", rowStatusText(attempt)),
+      ...titleCells,
       metaNode(
         [
+          keyText,
           labels.durationText(attempt.started_at, attempt.finished_at),
           attemptCostText(attemptCost(attempt)),
           labels.retryText(attempt.attempt) ?? "",
@@ -599,9 +616,27 @@ function gapBetween(previousGroup, group) {
   return labels.durationText(lastAttempt.finished_at, group.rows[0].attempt.started_at);
 }
 
-function handoverSentence(previousGroup, group, processNumber) {
-  const stoppedAfter = previousGroup.rows.at(-1).attempt.step_key;
-  return labels.handoverText(processNumber, stoppedAfter, gapBetween(previousGroup, group));
+function recordedHandovers(groups) {
+  return groups.slice(1).map((group, index) => ({
+    stoppedAfter: groups[index].rows.at(-1).attempt,
+    gap: gapBetween(groups[index], group),
+  }));
+}
+
+function handoverSentences(recorded) {
+  const sentences = recorded.map(({ stoppedAfter, gap }, index) =>
+    labels.handoverText(index + 2, stoppedAfter.step_key, gap),
+  );
+  if (sentences.length > 0) {
+    sentences[sentences.length - 1] += ` ${labels.UNRECORDED_STEP_SENTENCE}`;
+  }
+  return sentences;
+}
+
+function sentenceItem(sentence) {
+  const item = element("li");
+  item.append(isolated(sentence));
+  return item;
 }
 
 function handoverItem(sentence) {
@@ -610,14 +645,14 @@ function handoverItem(sentence) {
   return item;
 }
 
-function groupItem(group, number, longestSeconds) {
+function groupItem(run, group, number, longestSeconds) {
   const item = element("li");
   const title = element("h3", "", `Process ${number}`);
   const attempts = group.rows.map(({ attempt }) => attempt);
   title.append(element("small", "", ` ${labels.stepsText(attempts)}`));
   const process = { number, leaseToken: group.leaseToken };
   const rowList = element("ol");
-  rowList.append(...attempts.map((attempt) => attemptRow(attempt, longestSeconds, process)));
+  rowList.append(...attempts.map((attempt) => attemptRow(run, attempt, longestSeconds, process)));
   item.append(title, rowList);
   return item;
 }
@@ -658,13 +693,9 @@ function showSummary(run, attempts, groups, cost) {
     ["total cost", totalCostText(cost)],
   ];
   summaryFacts.replaceChildren(...readableFacts(facts).children);
-  const sentences = groups
-    .slice(1)
-    .map((group, index) => handoverSentence(groups[index], group, index + 2));
-  if (sentences.length > 0) {
-    sentences[sentences.length - 1] += ` ${labels.UNRECORDED_STEP_SENTENCE}`;
-  }
-  handovers.replaceChildren(...sentences.map(handoverItem));
+  const recorded = recordedHandovers(groups);
+  const sentences = story.storySentences(run, attempts, recorded) ?? handoverSentences(recorded);
+  storyList.replaceChildren(...sentences.map(sentenceItem));
   summary.hidden = false;
 }
 
@@ -697,10 +728,10 @@ function buildTimeline(run, attempts, groups, cost) {
   );
   const runButton = rowButton(
     [
-      cell("key", run.name),
+      cell("title", "The whole run"),
       cell("status", labels.statusLabel(run.status)),
       metaNode(
-        ["the whole run", labels.durationText(run.created_at, run.finished_at ?? ""), runCostText(cost)],
+        [run.name, labels.durationText(run.created_at, run.finished_at ?? ""), runCostText(cost)],
         [],
       ),
     ],
@@ -715,7 +746,7 @@ function buildTimeline(run, attempts, groups, cost) {
       const gap = gapBetween(groups[position - 1], group);
       items.push(handoverItem(labels.takeoverText(position + 1, gap)));
     }
-    items.push(groupItem(group, position + 1, longestSeconds));
+    items.push(groupItem(run, group, position + 1, longestSeconds));
   });
   if (attempts.length === 0) {
     items.push(element("li", "handover", "This run has no recorded attempts."));
