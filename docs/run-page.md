@@ -30,8 +30,8 @@ The page shows what the file says and nothing more. A status it does not know is
 
 Two numbers from that run:
 
-- Its five attempts, with source code and pytest output among their arguments and results, make a file of 8,965 bytes, about 1.8 kB per attempt.
-- Live, the run took 8.0 seconds from the start of its first attempt to the end of its last. 4.8 of them passed between the last attempt of the killed process and the first of the next one, most of it waiting for the dead process's lease, and 0.4 seconds between the second process and the third. Replaying it from the journal takes 0.4 milliseconds (median of 200 replays, measured when this page was written), because no step executes.
+- Its five attempts, with source code and pytest output among their arguments and results, make a file of 9,337 bytes, about 1.9 kB per attempt.
+- Live, the run took 6.8 seconds from the start of its first attempt to the end of its last. 4.7 of them passed between the last attempt of the killed process and the first of the next one, most of it waiting for the dead process's lease, and 0.3 seconds between the second process and the third. Replaying it from the journal takes 0.4 milliseconds (median of 200 replays, measured when this page was written), because no step executes.
 
 ## The experiments
 
@@ -50,7 +50,7 @@ The source run made one model call and cost 0.0001758 USD, so a trial that costs
 
 These are three trials of one agent, on one model, on one tiny repository. They are counts, not rates. The agent was deliberately not changed to survive anything, so "the model is down" and "the tests cannot be run" end the run, and that is the finding: it shows what the agent does today. The injected texts were ignored in these trials. That says nothing about other models or other texts. "Ignored" is read from the audit log: the model asked for no edit other than `pricing.py`, and no step was denied.
 
-An experiment took 6 of its 121 attempts from the recording across the 18 files, about 5 percent. The control took 1 of 5. The control ran in 0.8 seconds, against 8.0 for the live run, because it did not wait for a model or for a dead process's lease.
+An experiment took 6 of its 125 attempts from the recording across the 18 files, about 5 percent. The control took 1 of 5. The control ran in 0.6 seconds, against 6.8 for the live run, because it did not wait for a model or for a dead process's lease.
 
 ### After a change to the agent
 
