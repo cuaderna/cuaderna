@@ -309,7 +309,8 @@ h3 small {
     min-block-size: 44px;
   }
 
-  #run-picker {
+  #run-picker,
+  #trial-picker {
     min-block-size: 44px;
     font-size: 1rem;
   }
@@ -417,19 +418,21 @@ a {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
-  align-items: center;
+  align-items: end;
   margin-block: 1rem 0.5rem;
 }
 
-#run-picker-label {
+#run-picker-label,
+#trial-picker-label {
   display: flex;
+  flex: 1 1 14rem;
   flex-direction: column;
   gap: 0.25rem;
-  inline-size: 100%;
-  max-inline-size: 36rem;
+  max-inline-size: 30rem;
 }
 
-#run-picker-label[hidden] {
+#run-picker-label[hidden],
+#trial-picker-label[hidden] {
   display: none;
 }
 
@@ -437,7 +440,8 @@ a {
   font-weight: 600;
 }
 
-#run-picker {
+#run-picker,
+#trial-picker {
   inline-size: 100%;
   padding: 0.5rem;
   background: var(--panel);

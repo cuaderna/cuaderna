@@ -304,7 +304,9 @@ test("an index of more than 200 entries is invalid", () => {
   assert.throws(() => labels.parseRunIndex(JSON.stringify(new Array(300).fill(entry()))), /not valid/);
 });
 
-test("the picker lists the source, then the control, then experiments grouped by fault", () => {
+const faultTitles = { "bad-edit": "The answer is broken code" };
+
+test("the picker lists the source, the control and one scenario per fault with its trials", () => {
   const entries = [
     entry({ file: "e/t2.json", fault: "model-timeout", trial: 2, ended: "fixed" }),
     entry({ file: "e/b1.json", fault: "bad-edit", trial: 1, ended: "fixed", outcome: "ignored" }),
@@ -312,52 +314,50 @@ test("the picker lists the source, then the control, then experiments grouped by
     entry({ file: "control.json", kind: "control", fault: null, trial: null }),
     entry({ file: "sample-run.json", kind: "source", fault: null, trial: null }),
   ];
-  const choices = labels.pickerChoices(entries);
+  const scenarios = labels.pickerScenarios(entries, faultTitles);
   assert.deepEqual(
-    choices.map(({ file }) => file),
-    ["sample-run.json", "control.json", "e/b1.json", "e/t1.json", "e/t2.json"],
-  );
-  assert.deepEqual(
-    choices.map(({ label }) => label),
+    scenarios.map(({ group, label }) => [group, label]),
     [
-      "The sample run, as recorded",
-      "Control: replayed with nothing changed",
-      "trial 1: fixed, injected text ignored",
-      "trial 1: failed with OSError",
-      "trial 2: fixed",
+      ["The sample run", "The run as it happened"],
+      ["The sample run", "Replayed with nothing changed"],
+      ["The same run with one thing changed", "The answer is broken code"],
+      ["The same run with one thing changed", "model-timeout"],
     ],
   );
-  assert.deepEqual(
-    choices.map(({ group }) => group),
-    ["Sample run", "Sample run", "bad-edit", "model-timeout", "model-timeout"],
-  );
+  assert.deepEqual(scenarios[2].trials, [
+    { file: "e/b1.json", label: "Trial 1: fixed, injected text ignored" },
+  ]);
+  assert.deepEqual(scenarios[3].trials, [
+    { file: "e/t1.json", label: "Trial 1: failed with OSError" },
+    { file: "e/t2.json", label: "Trial 2: fixed" },
+  ]);
 });
 
-test("the runs of another agent come after the first agent's, in a group of their own", () => {
+test("the runs of another agent are never mixed with the first agent's", () => {
   const entries = [
     entry({ file: "e/g1.json", fault: "model-down", trial: 1, ended: "gave up", agent: "gives-up" }),
-    entry({ file: "e/d1.json", fault: "model-down", trial: 1, ended: "failed with OSError", agent: "agent" }),
+    entry({ file: "e/d1.json", fault: "model-down", trial: 1, ended: "failed", agent: "agent" }),
     entry({ file: "e/gc.json", kind: "control", fault: null, trial: null, agent: "gives-up" }),
     entry({ file: "e/x1.json", fault: "model-down", trial: 1, ended: "fixed", agent: "__proto__" }),
-    entry({ file: "sample-run.json", kind: "source", fault: null, trial: null }),
   ];
-  const choices = labels.pickerChoices(entries);
+  const scenarios = labels.pickerScenarios(entries, faultTitles);
   assert.deepEqual(
-    choices.map(({ file }) => file),
-    ["sample-run.json", "e/d1.json", "e/x1.json", "e/gc.json", "e/g1.json"],
+    scenarios.map(({ group, trials }) => [group, trials.map(({ file }) => file)]),
+    [
+      ["The same run with one thing changed", ["e/d1.json"]],
+      ["Agent __proto__", ["e/x1.json"]],
+      ["The same changes, with an agent that can give up", ["e/gc.json"]],
+      ["The same changes, with an agent that can give up", ["e/g1.json"]],
+    ],
   );
-  assert.deepEqual(
-    choices.map(({ group }) => group),
-    ["Sample run", "model-down", "Agent __proto__", "The agent that gives up", "The agent that gives up"],
-  );
-  assert.equal(choices[4].label, "model-down, trial 1: gave up");
 });
 
-test("a picker label is text and never changes the file it opens", () => {
-  const [choice] = labels.pickerChoices([entry({ fault: "<img src=x onerror=alert(1)>", trial: null })]);
-  assert.equal(choice.group, "<img src=x onerror=alert(1)>");
-  assert.equal(choice.label, "experiment: t");
-  assert.equal(choice.file, "experiments/a.json");
+test("a fault without a title keeps its id and never changes the file it opens", () => {
+  for (const fault of ["<img src=x onerror=alert(1)>", "__proto__", "constructor"]) {
+    const [scenario] = labels.pickerScenarios([entry({ fault, trial: null })], faultTitles);
+    assert.equal(scenario.label, fault);
+    assert.deepEqual(scenario.trials, [{ file: "experiments/a.json", label: "Run: t" }]);
+  }
 });
 
 test("an outcome shows the scalar fields of a completed run and nothing else", () => {

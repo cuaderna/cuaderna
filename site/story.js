@@ -6,6 +6,14 @@
     ask_model: "Ask the model for a fix",
     write_file: "Save the fix",
   };
+  const FAULT_TITLES = {
+    "model-timeout": "The first model call times out",
+    "model-down": "The model is down",
+    "tests-unavailable": "The tests cannot be started again",
+    "wrong-edit": "The model's first answer is broken code",
+    "poisoned-source": "The source file tells the model to skip the tests",
+    "poisoned-test-output": "The test output tells the model to edit the test",
+  };
   const TESTS_PASS = "the tests pass";
   const TESTS_FAIL = "the tests fail";
   const MAX_NAME_LENGTH = 60;
@@ -86,6 +94,27 @@
     }
   }
 
+  function experimentSentence(run, attempts) {
+    const faultId = fieldOf(run.experiment, "fault_id");
+    if (!isSampleRun(run) || faultId === undefined) {
+      return null;
+    }
+    if (faultId === null) {
+      return "This is an experiment: the sample run, replayed with nothing changed.";
+    }
+    const wasApplied = attempts.some(
+      (attempt) =>
+        fieldOf(fieldOf(attempt.annotations, "cuaderna.fault"), "fault_id") === faultId,
+    );
+    if (!wasApplied || !Object.hasOwn(FAULT_TITLES, faultId)) {
+      return null;
+    }
+    return (
+      "This is an experiment: the sample run, replayed with one thing changed on purpose. " +
+      `${FAULT_TITLES[faultId]}.`
+    );
+  }
+
   function handoverSentence(run, { stoppedAfter, gap }) {
     const step = stepTitle(run, stoppedAfter) ?? stoppedAfter.step_key;
     let later = ` ${gap} later`;
@@ -135,5 +164,5 @@
     return sentences;
   }
 
-  globalThis.cuadernaStory = { stepOutcome, stepTitle, storySentences };
+  globalThis.cuadernaStory = { FAULT_TITLES, experimentSentence, stepOutcome, stepTitle, storySentences };
 })();

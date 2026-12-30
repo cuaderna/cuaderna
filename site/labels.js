@@ -14,7 +14,8 @@
   const TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
   const AUTHORIZATION_REASONS = ["rule", "no_rule", "unevaluable", "rejected"];
   const FAULT_KINDS = ["raise", "return", "append", "delay"];
-  const SAMPLE_RUN_GROUP = "Sample run";
+  const SAMPLE_RUN_GROUP = "The sample run";
+  const EXPERIMENTS_GROUP = "The same run with one thing changed";
   const MAX_ERROR_MESSAGE_LENGTH = 200;
   const MAX_OUTCOME_FIELDS = 6;
   const MAX_OUTCOME_VALUE_LENGTH = 40;
@@ -23,7 +24,7 @@
   const INDEX_KINDS = ["source", "control", "experiment"];
   const INDEX_KEYS = ["file", "run_id", "kind", "fault", "trial", "ended", "outcome", "agent"];
   const PLAIN_AGENT = "agent";
-  const AGENT_GROUPS = { "gives-up": "The agent that gives up" };
+  const AGENT_GROUPS = { "gives-up": "The same changes, with an agent that can give up" };
   const INDEX_FILE_PATTERN = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*\.json$/;
   const INDEX_RANKS = { source: 0, control: 1, experiment: 2 };
   const COST_PART_LABELS = [
@@ -549,19 +550,37 @@
     return first.position - second.position;
   }
 
-  function choiceLabel(entry) {
+  function scenarioLabel(entry, faultTitles) {
     if (entry.kind === "source") {
-      return "The sample run, as recorded";
+      return "The run as it happened";
     }
     if (entry.kind === "control") {
-      return "Control: replayed with nothing changed";
+      return "Replayed with nothing changed";
     }
-    let label = "experiment";
+    if (entry.fault === null) {
+      return "Experiment";
+    }
+    if (Object.hasOwn(faultTitles, entry.fault)) {
+      return faultTitles[entry.fault];
+    }
+    return entry.fault;
+  }
+
+  function scenarioGroup(entry) {
+    const agent = agentKey(entry);
+    if (agent !== "") {
+      return Object.hasOwn(AGENT_GROUPS, agent) ? AGENT_GROUPS[agent] : `Agent ${agent}`;
+    }
+    if (entry.kind === "experiment") {
+      return EXPERIMENTS_GROUP;
+    }
+    return SAMPLE_RUN_GROUP;
+  }
+
+  function trialLabel(entry) {
+    let label = "Run";
     if (entry.trial !== null) {
-      label = `trial ${entry.trial}`;
-    }
-    if (agentKey(entry) !== "" && entry.fault !== null) {
-      label = `${entry.fault}, ${label}`;
+      label = `Trial ${entry.trial}`;
     }
     label += `: ${entry.ended}`;
     if (entry.outcome !== null) {
@@ -570,26 +589,23 @@
     return label;
   }
 
-  function choiceGroup(entry) {
-    const agent = agentKey(entry);
-    if (agent !== "") {
-      return Object.hasOwn(AGENT_GROUPS, agent) ? AGENT_GROUPS[agent] : `Agent ${agent}`;
-    }
-    if (entry.kind === "experiment") {
-      return entry.fault ?? "Experiments";
-    }
-    return SAMPLE_RUN_GROUP;
-  }
-
-  function pickerChoices(entries) {
-    return entries
+  function pickerScenarios(entries, faultTitles) {
+    const scenarios = new Map();
+    const sorted = entries
       .map((entry, position) => ({ entry, position }))
-      .sort(compareChoices)
-      .map(({ entry }) => ({
-        file: entry.file,
-        group: choiceGroup(entry),
-        label: choiceLabel(entry),
-      }));
+      .sort(compareChoices);
+    for (const { entry } of sorted) {
+      const key = JSON.stringify([agentKey(entry), entry.kind, entry.fault]);
+      if (!scenarios.has(key)) {
+        scenarios.set(key, {
+          group: scenarioGroup(entry),
+          label: scenarioLabel(entry, faultTitles),
+          trials: [],
+        });
+      }
+      scenarios.get(key).trials.push({ file: entry.file, label: trialLabel(entry) });
+    }
+    return [...scenarios.values()];
   }
 
   globalThis.cuadernaLabels = {
@@ -611,7 +627,7 @@
     outcomeText,
     parseRunFile,
     parseRunIndex,
-    pickerChoices,
+    pickerScenarios,
     recordedAuthorization,
     recordedFault,
     recordedReuse,
