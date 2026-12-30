@@ -13,7 +13,7 @@
   const AMOUNT_PATTERN = /^\d{1,30}(\.\d{1,30})?$/;
   const TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
   const AUTHORIZATION_REASONS = ["rule", "no_rule", "unevaluable", "rejected"];
-  const FAULT_KINDS = ["raise", "return", "append"];
+  const FAULT_KINDS = ["raise", "return", "append", "delay"];
   const SAMPLE_RUN_GROUP = "Sample run";
   const MAX_ERROR_MESSAGE_LENGTH = 200;
   const MAX_OUTCOME_FIELDS = 6;

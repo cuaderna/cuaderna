@@ -168,6 +168,13 @@ test("a fault or reuse annotation of the wrong types is unreadable, not a throw"
   assert.equal(labels.recordedReuse(attemptOf("a", null)), null);
 });
 
+test("every kind of fault the library can inject is readable", () => {
+  for (const kind of ["raise", "return", "append", "delay"]) {
+    const fault = { ...injected, kind };
+    assert.deepEqual(labels.recordedFault(attemptOf("a", { "cuaderna.fault": fault })), fault);
+  }
+});
+
 test("a run that is not an experiment has no experiment line", () => {
   assert.equal(labels.experimentLine(labels.experimentFacts(runFile({}, []))), null);
   assert.equal(labels.experimentLine(labels.experimentFacts(runFile({ experiment: null }, []))), null);
